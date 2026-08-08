@@ -59,6 +59,8 @@ clock_t ClockCreate(unsigned int ticks_per_second, void * alarm_handler);
 
 bool ClockGetCurrentTime(clock_t clock, hora_t current_time);
 
+bool ClockSetupCurrentTime(clock_t clock, const hora_t new_time);
+
 /* === End of conditional blocks =================================================================================== */
 
 #ifdef __cplusplus

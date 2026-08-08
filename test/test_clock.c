@@ -16,3 +16,15 @@ void test_reloj_inicia_invalido(void) {
 }
 
 // Test 2:La librería deberá proporcionar una función para ajustar la hora actual.
+void test_ajustar_hora_valida(void) {
+    clock_t reloj = ClockCreate(1, NULL);
+    const hora_t NUEVA_HORA = {1, 4, 3, 0, 0, 0}; // 14:30:00 en BCD
+    hora_t hora_actual;
+    bool es_valida;
+
+    TEST_ASSERT_TRUE(ClockSetupCurrentTime(reloj, NUEVA_HORA));
+    es_valida = ClockGetCurrentTime(reloj, hora_actual);
+
+    TEST_ASSERT_TRUE(es_valida);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(NUEVA_HORA, hora_actual, 6);
+}
