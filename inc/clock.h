@@ -62,6 +62,11 @@ bool ClockGetCurrentTime(clock_t clock, hora_t current_time);
 bool ClockSetupCurrentTime(clock_t clock, const hora_t new_time);
 
 void ClockTick(clock_t clock);
+
+bool ClockSetupAlarm(clock_t clock, const hora_t alarm_time);
+
+bool ClockGetAlarm(clock_t clock, hora_t alarm_time);
+
 /* === End of conditional blocks =================================================================================== */
 
 #ifdef __cplusplus

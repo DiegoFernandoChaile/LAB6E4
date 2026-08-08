@@ -42,7 +42,9 @@ SPDX-License-Identifier: MIT
 
 struct clock_s {
     hora_t current_time;
+    hora_t alarm_time;
     bool valid_time;
+    bool alarm_enabled;
     unsigned int ticks_per_second;
     unsigned int tick_count;
     void * alarm_handler;
@@ -124,5 +126,24 @@ void ClockTick(clock_t clock) {
         clock->tick_count = 0;
         ClockIncrementTime(clock);
     }
+}
+
+bool ClockSetupAlarm(clock_t clock, const hora_t alarm_time) {
+    if (clock == NULL || alarm_time == NULL) {
+        return false;
+    }
+
+    memcpy(clock->alarm_time, alarm_time, sizeof(hora_t));
+    clock->alarm_enabled = true;
+    return true;
+}
+
+bool ClockGetAlarm(clock_t clock, hora_t alarm_time) {
+    if (clock == NULL || alarm_time == NULL) {
+        return false;
+    }
+
+    memcpy(alarm_time, clock->alarm_time, sizeof(hora_t));
+    return clock->alarm_enabled;
 }
 /* === End of documentation ==================================================================== */

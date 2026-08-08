@@ -95,3 +95,17 @@ void test_desborde_de_24_horas_reinicia_a_cero(void) {
     ClockGetCurrentTime(reloj, hora_actual);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ESPERADA, hora_actual, 6);
 }
+
+// Test 7: Configurar y recuperar la hora de la alarma
+void test_configurar_y_consultar_alarma(void) {
+    clock_t reloj = ClockCreate(1, NULL);
+    const hora_t HORA_ALARMA = {1, 2, 3, 0, 0, 0}; // 12:30:00
+    hora_t alarma_guardada;
+    bool estado;
+
+    TEST_ASSERT_TRUE(ClockSetupAlarm(reloj, HORA_ALARMA));
+    estado = ClockGetAlarm(reloj, alarma_guardada);
+
+    TEST_ASSERT_TRUE(estado);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ALARMA, alarma_guardada, 6);
+}
