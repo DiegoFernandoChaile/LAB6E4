@@ -44,16 +44,23 @@ struct clock_s {
     hora_t current_time;
     bool valid_time;
     unsigned int ticks_per_second;
+    unsigned int tick_count;
     void * alarm_handler;
 };
 
 /* === Private function declarations =========================================================== */
+
+static void ClockIncrementTime(clock_t clock);
 
 /* === Private variable definitions ============================================================ */
 
 /* === Public variable definition  ============================================================= */
 
 /* === Private function definitions ============================================================ */
+
+static void ClockIncrementTime(clock_t clock) {
+    clock->current_time[5]++;
+}
 
 /* === Public function implementation ========================================================== */
 
@@ -63,6 +70,7 @@ clock_t self = malloc(sizeof(struct clock_s));
         memset(self->current_time, 0, sizeof(hora_t));
         self->valid_time = false;
         self->ticks_per_second = ticks_per_second;
+        self->tick_count = 0;
         self->alarm_handler = alarm_handler;
     }
     return self;
@@ -89,6 +97,19 @@ bool ClockSetupCurrentTime(clock_t clock, const hora_t new_time) {
 
     memcpy(clock->current_time, new_time, sizeof(hora_t));
     clock->valid_time = true;
+    clock->tick_count = 0;
     return true;
+}
+
+void ClockTick(clock_t clock) {
+    if (clock == NULL || !clock->valid_time || clock->ticks_per_second == 0) {
+        return;
+    }
+
+    clock->tick_count++;
+    if (clock->tick_count >= clock->ticks_per_second) {
+        clock->tick_count = 0;
+        ClockIncrementTime(clock);
+    }
 }
 /* === End of documentation ==================================================================== */

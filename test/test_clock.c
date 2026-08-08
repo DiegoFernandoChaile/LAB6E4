@@ -28,3 +28,28 @@ void test_ajustar_hora_valida(void) {
     TEST_ASSERT_TRUE(es_valida);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(NUEVA_HORA, hora_actual, 6);
 }
+
+
+// Test 3: La librería deberá permitir la configuración, una vez al inicio, de la cantidad de veces por
+// segundo que se llamará a la función para mantener la hora actualizada.
+void test_avanzar_un_segundo_segun_ticks_por_segundo(void) {
+    const uint8_t TICKS_POR_SEGUNDO = 5;
+    clock_t reloj = ClockCreate(TICKS_POR_SEGUNDO, NULL);
+    const hora_t HORA_INICIAL = {1, 2, 3, 0, 0, 0}; // 12:30:00
+    const hora_t HORA_ESPERADA = {1, 2, 3, 0, 0, 1}; // 12:30:01
+    hora_t hora_actual;
+
+    ClockSetupCurrentTime(reloj, HORA_INICIAL);
+
+    // Llamamos 4 veces a ClockTick (todavía no debe avanzar el segundo)
+    for (int i = 0; i < TICKS_POR_SEGUNDO - 1; i++) {
+        ClockTick(reloj);
+    }
+    ClockGetCurrentTime(reloj, hora_actual);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_INICIAL, hora_actual, 6);
+
+    // La 5ta llamada cumple el segundo exacto, por lo que la hora debe cambiar
+    ClockTick(reloj);
+    ClockGetCurrentTime(reloj, hora_actual);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ESPERADA, hora_actual, 6);
+}
