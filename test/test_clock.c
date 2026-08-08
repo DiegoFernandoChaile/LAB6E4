@@ -67,3 +67,17 @@ void test_desborde_de_unidades_a_decenas_de_segundo(void) {
     ClockGetCurrentTime(reloj, hora_actual);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ESPERADA, hora_actual, 6);
 }
+
+// Test 5: Avanzar un segundo en :59 produce el desborde BCD a minutos (:01:00)
+void test_desborde_de_segundos_a_minutos(void) {
+    clock_t reloj = ClockCreate(1, NULL);
+    const hora_t HORA_INICIAL = {1, 2, 3, 0, 5, 9};  // 12:30:59
+    const hora_t HORA_ESPERADA = {1, 2, 3, 1, 0, 0}; // 12:31:00
+    hora_t hora_actual;
+
+    ClockSetupCurrentTime(reloj, HORA_INICIAL);
+    ClockTick(reloj); // Avanza 1 segundo
+
+    ClockGetCurrentTime(reloj, hora_actual);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ESPERADA, hora_actual, 6);
+}
