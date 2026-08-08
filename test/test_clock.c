@@ -109,3 +109,19 @@ void test_configurar_y_consultar_alarma(void) {
     TEST_ASSERT_TRUE(estado);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ALARMA, alarma_guardada, 6);
 }
+
+// Test 8: Habilitar y deshabilitar la alarma
+void test_habilitar_y_deshabilitar_alarma(void) {
+    clock_t reloj = ClockCreate(1, NULL);
+    const hora_t HORA_ALARMA = {1, 2, 3, 0, 0, 0};
+    hora_t alarma_guardada;
+
+    ClockSetupAlarm(reloj, HORA_ALARMA);
+    TEST_ASSERT_TRUE(ClockGetAlarm(reloj, alarma_guardada));
+
+    TEST_ASSERT_TRUE(ClockToggleAlarm(reloj, false));
+    TEST_ASSERT_FALSE(ClockGetAlarm(reloj, alarma_guardada));
+
+    TEST_ASSERT_TRUE(ClockToggleAlarm(reloj, true));
+    TEST_ASSERT_TRUE(ClockGetAlarm(reloj, alarma_guardada));
+}

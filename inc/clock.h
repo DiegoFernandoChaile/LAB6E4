@@ -67,6 +67,8 @@ bool ClockSetupAlarm(clock_t clock, const hora_t alarm_time);
 
 bool ClockGetAlarm(clock_t clock, hora_t alarm_time);
 
+bool ClockToggleAlarm(clock_t clock, bool enable);
+
 /* === End of conditional blocks =================================================================================== */
 
 #ifdef __cplusplus

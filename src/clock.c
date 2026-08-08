@@ -146,4 +146,13 @@ bool ClockGetAlarm(clock_t clock, hora_t alarm_time) {
     memcpy(alarm_time, clock->alarm_time, sizeof(hora_t));
     return clock->alarm_enabled;
 }
+
+bool ClockToggleAlarm(clock_t clock, bool enable) {
+if (clock == NULL) {
+        return false;
+    }
+
+    clock->alarm_enabled = enable;
+    return true;
+}
 /* === End of documentation ==================================================================== */
