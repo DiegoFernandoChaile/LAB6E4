@@ -81,3 +81,17 @@ void test_desborde_de_segundos_a_minutos(void) {
     ClockGetCurrentTime(reloj, hora_actual);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ESPERADA, hora_actual, 6);
 }
+
+// Test 6: Avanzar un segundo en 23:59:59 reinicia el reloj a 00:00:00 (desborde de 24 hs)
+void test_desborde_de_24_horas_reinicia_a_cero(void) {
+    clock_t reloj = ClockCreate(1, NULL);
+    const hora_t HORA_INICIAL = {2, 3, 5, 9, 5, 9};
+    const hora_t HORA_ESPERADA = {0, 0, 0, 0, 0, 0};
+    hora_t hora_actual;
+
+    ClockSetupCurrentTime(reloj, HORA_INICIAL);
+    ClockTick(reloj);
+
+    ClockGetCurrentTime(reloj, hora_actual);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ESPERADA, hora_actual, 6);
+}
