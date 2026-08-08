@@ -59,7 +59,20 @@ static void ClockIncrementTime(clock_t clock);
 /* === Private function definitions ============================================================ */
 
 static void ClockIncrementTime(clock_t clock) {
+    static const uint8_t LIMITES[] = {2, 9, 5, 9, 5, 9};
+
     clock->current_time[5]++;
+
+    for (int i = 5; i > 0; i--) {
+        if (clock->current_time[i] > LIMITES[i]) {
+            clock->current_time[i] = 0;
+            clock->current_time[i - 1]++;
+        }
+    }
+
+    if (clock->current_time[0] >= 2 && clock->current_time[1] >= 4) {
+        memset(clock->current_time, 0, sizeof(hora_t));
+    }
 }
 
 /* === Public function implementation ========================================================== */

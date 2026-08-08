@@ -53,3 +53,17 @@ void test_avanzar_un_segundo_segun_ticks_por_segundo(void) {
     ClockGetCurrentTime(reloj, hora_actual);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ESPERADA, hora_actual, 6);
 }
+
+// Test 4: Avanzar un segundo en :09 produce el desborde BCD a :10 segundos
+void test_desborde_de_unidades_a_decenas_de_segundo(void) {
+    clock_t reloj = ClockCreate(1, NULL);
+    const hora_t HORA_INICIAL = {1, 2, 3, 0, 0, 9};  // 12:30:09
+    const hora_t HORA_ESPERADA = {1, 2, 3, 0, 1, 0}; // 12:30:10
+    hora_t hora_actual;
+
+    ClockSetupCurrentTime(reloj, HORA_INICIAL);
+    ClockTick(reloj); // Avanza 1 segundo
+    
+    ClockGetCurrentTime(reloj, hora_actual);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ESPERADA, hora_actual, 6);
+}
