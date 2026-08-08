@@ -32,10 +32,18 @@ SPDX-License-Identifier: MIT
 /* === Headers files inclusions ================================================================ */
 
 #include "clock.h"
+#include <string.h>
+#include <stdlib.h>
 
 /* === Macros definitions ====================================================================== */
 
 /* === Private data type declarations ========================================================== */
+
+struct clock_s {
+    bool valid_time;
+    unsigned int ticks_per_second;
+    void * alarm_handler;
+};
 
 /* === Private function declarations =========================================================== */
 
@@ -46,5 +54,28 @@ SPDX-License-Identifier: MIT
 /* === Private function definitions ============================================================ */
 
 /* === Public function implementation ========================================================== */
+
+clock_t ClockCreate(unsigned int ticks_per_second, void * alarm_handler) {
+    clock_t self = malloc(sizeof(struct clock_s));
+    if (self != NULL) {
+        self->valid_time = false;
+        self->ticks_per_second = ticks_per_second;
+        self->alarm_handler = alarm_handler;
+    }
+    return self;
+}
+
+bool ClockGetCurrentTime(clock_t clock, hora_t current_time) {
+if (clock == NULL || current_time == NULL) {
+        return false;
+    }
+
+    if (!clock->valid_time) {
+        memset(current_time, 0, sizeof(hora_t));
+        return false;
+    }
+
+    return true;
+}
 
 /* === End of documentation ==================================================================== */

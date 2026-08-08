@@ -34,6 +34,9 @@ SPDX-License-Identifier: MIT
 
 /* === Headers files inclusions ==================================================================================== */
 
+#include <stdbool.h>
+#include <stdint.h>
+
 /* === Header for C++ compatibility ================================================================================ */
 
 #ifdef __cplusplus
@@ -44,9 +47,17 @@ extern "C" {
 
 /* === Public data type declarations =============================================================================== */
 
+typedef struct clock_s * clock_t;
+
+typedef uint8_t hora_t[6];
+
 /* === Public variable declarations ================================================================================ */
 
 /* === Public function declarations ================================================================================ */
+
+clock_t ClockCreate(unsigned int ticks_per_second, void * alarm_handler);
+
+bool ClockGetCurrentTime(clock_t clock, hora_t current_time);
 
 /* === End of conditional blocks =================================================================================== */
 
