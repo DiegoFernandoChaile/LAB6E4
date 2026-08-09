@@ -147,3 +147,20 @@ void test_suena_alarma_en_hora(void) {
 
     TEST_ASSERT_TRUE(alarma_activada);
 }
+
+// Test 10: No activar la alarma si esta se encuentra desactivada
+void test_no_suena_alarma_si_esta_desactivada(void) {
+    clock_t reloj = ClockCreate(1, FakeAlarmHandler);
+    const hora_t HORA_INICIAL = {1, 2, 2, 9, 5, 9};
+    const hora_t HORA_ALARMA  = {1, 2, 3, 0, 0, 0};
+
+    alarma_activada = false;
+
+    ClockSetupCurrentTime(reloj, HORA_INICIAL);
+    ClockSetupAlarm(reloj, HORA_ALARMA);
+    ClockToggleAlarm(reloj, false); // Desactivamos la alarma
+
+    ClockTick(reloj);
+
+    TEST_ASSERT_FALSE(alarma_activada);
+}
