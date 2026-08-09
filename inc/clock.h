@@ -71,6 +71,8 @@ bool ClockGetAlarm(clock_t clock, hora_t alarm_time);
 
 bool ClockToggleAlarm(clock_t clock, bool enable);
 
+bool ClockSnoozeAlarm(clock_t clock, uint8_t minutes);
+
 /* === End of conditional blocks =================================================================================== */
 
 #ifdef __cplusplus

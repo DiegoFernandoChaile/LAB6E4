@@ -164,3 +164,20 @@ void test_no_suena_alarma_si_esta_desactivada(void) {
 
     TEST_ASSERT_FALSE(alarma_activada);
 }
+
+// Test 11: Posponer la alarma 5 minutos
+void test_posponer_alarma(void) {
+    clock_t reloj = ClockCreate(1, NULL);
+    const hora_t HORA_ALARMA = {1, 2, 3, 0, 0, 0};  // 12:30:00
+    const hora_t HORA_ESPERADA = {1, 2, 3, 5, 0, 0}; // 12:35:00
+    hora_t alarma_guardada;
+
+    ClockSetupAlarm(reloj, HORA_ALARMA);
+    
+    // Posponemos 5 minutos
+    TEST_ASSERT_TRUE(ClockSnoozeAlarm(reloj, 5));
+
+    // Verificamos que la nueva hora de alarma sea 12:35:00
+    ClockGetAlarm(reloj, alarma_guardada);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(HORA_ESPERADA, alarma_guardada, 6);
+}

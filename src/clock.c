@@ -161,4 +161,32 @@ if (clock == NULL) {
     clock->alarm_enabled = enable;
     return true;
 }
+
+bool ClockSnoozeAlarm(clock_t clock, uint8_t minutes) {
+    if (clock == NULL || minutes == 0) {
+        return false;
+    }
+
+    // Convertimos las decenas y unidades BCD de minutos a un entero decimal
+    uint8_t min_decimal = clock->alarm_time[2] * 10 + clock->alarm_time[3];
+    min_decimal += minutes;
+
+    // Si supera los 60 minutos, acarreamos a la hora
+    if (min_decimal >= 60) {
+        uint8_t horas_a_sumar = min_decimal / 60;
+        min_decimal %= 60;
+
+        uint8_t hs_decimal = clock->alarm_time[0] * 10 + clock->alarm_time[1];
+        hs_decimal = (hs_decimal + horas_a_sumar) % 24;
+
+        clock->alarm_time[0] = hs_decimal / 10;
+        clock->alarm_time[1] = hs_decimal % 10;
+    }
+
+    // Guardamos los nuevos minutos en formato BCD
+    clock->alarm_time[2] = min_decimal / 10;
+    clock->alarm_time[3] = min_decimal % 10;
+
+    return true;
+}
 /* === End of documentation ==================================================================== */
