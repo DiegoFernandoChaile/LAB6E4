@@ -49,6 +49,8 @@ extern "C" {
 
 typedef struct clock_s * clock_t;
 
+typedef uint8_t hora_t[6];
+
 typedef void (*clock_alarm_handler_t)(clock_t clock);
 
 /* === Public variable declarations ================================================================================ */

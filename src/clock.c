@@ -79,7 +79,7 @@ static void ClockIncrementTime(clock_t clock) {
 
 /* === Public function implementation ========================================================== */
 
-clock_t ClockCreate(unsigned int ticks_per_second, void * alarm_handler) {
+clock_t ClockCreate(unsigned int ticks_per_second, clock_alarm_handler_t alarm_handler) {
 clock_t self = malloc(sizeof(struct clock_s));
     if (self != NULL) {
         memset(self->current_time, 0, sizeof(hora_t));
