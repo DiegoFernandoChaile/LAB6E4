@@ -47,7 +47,7 @@ struct clock_s {
     bool alarm_enabled;
     unsigned int ticks_per_second;
     unsigned int tick_count;
-    void * alarm_handler;
+    clock_alarm_handler_t alarm_handler;
 };
 
 /* === Private function declarations =========================================================== */
@@ -125,6 +125,12 @@ void ClockTick(clock_t clock) {
     if (clock->tick_count >= clock->ticks_per_second) {
         clock->tick_count = 0;
         ClockIncrementTime(clock);
+
+        if (clock->alarm_enabled && clock->alarm_handler != NULL) {
+            if (memcmp(clock->current_time, clock->alarm_time, sizeof(hora_t)) == 0) {
+                clock->alarm_handler(clock);
+            }
+        }
     }
 }
 

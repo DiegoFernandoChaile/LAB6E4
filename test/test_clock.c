@@ -3,6 +3,12 @@
 
 static const hora_t INITIAL_TIME = {0, 0, 0, 0, 0, 0};
 
+static bool alarma_activada = false;
+
+static void FakeAlarmHandler(clock_t clock) {
+    alarma_activada = true;
+}
+
 // Test 1: Al inicializar el reloj esta en 00:00 y con hora invalida
 void test_reloj_inicia_invalido(void) {
     clock_t reloj;
@@ -124,4 +130,20 @@ void test_habilitar_y_deshabilitar_alarma(void) {
 
     TEST_ASSERT_TRUE(ClockToggleAlarm(reloj, true));
     TEST_ASSERT_TRUE(ClockGetAlarm(reloj, alarma_guardada));
+}
+
+// Test 9: Activar el callback de la alarma al coincidir la hora actual con la alarma
+void test_suena_alarma_en_hora(void) {
+    clock_t reloj = ClockCreate(1, FakeAlarmHandler);
+    const hora_t HORA_INICIAL = {1, 2, 2, 9, 5, 9}; // 12:29:59
+    const hora_t HORA_ALARMA  = {1, 2, 3, 0, 0, 0}; // 12:30:00
+
+    alarma_activada = false;
+
+    ClockSetupCurrentTime(reloj, HORA_INICIAL);
+    ClockSetupAlarm(reloj, HORA_ALARMA);
+
+    ClockTick(reloj);
+
+    TEST_ASSERT_TRUE(alarma_activada);
 }

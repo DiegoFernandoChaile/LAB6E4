@@ -49,13 +49,13 @@ extern "C" {
 
 typedef struct clock_s * clock_t;
 
-typedef uint8_t hora_t[6];
+typedef void (*clock_alarm_handler_t)(clock_t clock);
 
 /* === Public variable declarations ================================================================================ */
 
 /* === Public function declarations ================================================================================ */
 
-clock_t ClockCreate(unsigned int ticks_per_second, void * alarm_handler);
+clock_t ClockCreate(unsigned int ticks_per_second, clock_alarm_handler_t alarm_handler);
 
 bool ClockGetCurrentTime(clock_t clock, hora_t current_time);
 
