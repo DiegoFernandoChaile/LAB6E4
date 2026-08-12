@@ -68,6 +68,7 @@ typedef enum {
 static void ManejadorAlarma(clock_t clock);
 static void ModificarDigitosBCD(uint8_t * decenas, uint8_t * unidades, int8_t incremento, uint8_t maximo);
 static void ActualizarPantalla(void);
+static void ActualizarModoPantalla(void);
 static void ProcesarTeclas(void);
 
 /* === Private variable definitions ============================================================ */
@@ -77,6 +78,7 @@ static clock_t reloj;
 static uint16_t contador_ticks_punto = 0;
 
 static modo_t modo_actual = MODO_SIN_AJUSTAR;
+static modo_t modo_anterior = (modo_t)-1;
 static hora_t hora_trabajo; // Buffer temporal de edición BCD
 static uint32_t contador_inactividad = 0;
 static uint32_t tiempo_f1_presionado = 0;
@@ -113,21 +115,20 @@ static void ModificarDigitosBCD(uint8_t * decenas, uint8_t * unidades, int8_t in
 }
 
 /**
- * @brief Actualiza la visualización de los dígitos y puntos decimales según el modo
+ * @brief Actualiza la visualización de los valores BCD y los puntos
  */
 static void ActualizarPantalla(void) {
     hora_t hora_mostrar;
     uint8_t entrada_bcd[4];
 
+    // 1. Cargar valores BCD
     if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_HORAS_RELOJ ||
         modo_actual == MODO_MINUTOS_ALARMA || modo_actual == MODO_HORAS_ALARMA) {
-        // En modos de ajuste mostramos la hora del buffer de trabajo
-        entrada_bcd[0] = hora_trabajo[0]; // Decenas Hora
-        entrada_bcd[1] = hora_trabajo[1]; // Unidades Hora
-        entrada_bcd[2] = hora_trabajo[2]; // Decenas Minutos
-        entrada_bcd[3] = hora_trabajo[3]; // Unidades Minutos
-    } else if (modo_actual == MODO_SIN_AJUSTAR || modo_actual == MODO_NORMAL || modo_actual == MODO_ALARMA_SONANDO) {
-        // En modo normal leemos la hora real del reloj
+        entrada_bcd[0] = hora_trabajo[0];
+        entrada_bcd[1] = hora_trabajo[1];
+        entrada_bcd[2] = hora_trabajo[2];
+        entrada_bcd[3] = hora_trabajo[3];
+    } else {
         ClockGetCurrentTime(reloj, hora_mostrar);
         entrada_bcd[0] = hora_mostrar[0];
         entrada_bcd[1] = hora_mostrar[1];
@@ -137,51 +138,62 @@ static void ActualizarPantalla(void) {
 
     DisplayWriteBCD(board->display, entrada_bcd, sizeof(entrada_bcd));
 
-    // Control de Parpadeos (Blinking)
-    switch (modo_actual) {
-        case MODO_SIN_AJUSTAR:
-            // Parpadean todos los dígitos
-            DisplayFlashDigits(board->display, 0, 3, FRECUENCIA_PARPADEO);
-            break;
-
-        case MODO_MINUTOS_RELOJ:
-        case MODO_MINUTOS_ALARMA:
-            // Parpadean solo los dígitos de minutos (posiciones 2 y 3)
-            DisplayFlashDigits(board->display, 2, 3, FRECUENCIA_PARPADEO);
-            break;
-
-        case MODO_HORAS_RELOJ:
-        case MODO_HORAS_ALARMA:
-            // Parpadean solo los dígitos de horas (posiciones 0 y 1)
-            DisplayFlashDigits(board->display, 0, 1, FRECUENCIA_PARPADEO);
-            break;
-
-        default:
-            DisplayFlashDigits(board->display, 0, 3, 0); // Desactivar parpadeo de dígitos
-            break;
-    }
-
-    // Control de Puntos Decimales
+    // 2. Control de Puntos Decimales
     if (modo_actual == MODO_MINUTOS_ALARMA || modo_actual == MODO_HORAS_ALARMA) {
-        // Encendemos todos los puntos para indicar ajuste de alarma[cite: 1, 2]
+        // Todos los puntos encendidos en ajuste de alarma
         DisplayToggleDots(board->display, 0, 3);
     } else {
-        // Punto del 1er dígito: Estado de la alarma (activa/inactiva)[cite: 1, 2]
+        // Punto del 1er dígito: Estado de la alarma (activa/inactiva)
         hora_t alarma_dummy;
         if (ClockGetAlarm(reloj, alarma_dummy)) {
             DisplayToggleDots(board->display, 0, 0);
         }
+    }
 
-        // Punto del 2do dígito: Parpadea a 1 Hz en modo normal[cite: 1, 2]
-        if (modo_actual == MODO_NORMAL) {
-            contador_ticks_punto++;
-            
-            if (contador_ticks_punto >= 500){
-                contador_ticks_punto = 0;
-                DisplayToggleDots(board->display, 1, 1);
-            }
-        } else {
+    // Punto del 2do dígito: Parpadea a 1 Hz en MODO_NORMAL
+    if (modo_actual == MODO_NORMAL) {
+        contador_ticks_punto++;
+
+        // Supongamos que 5 vueltas del multiplexado equivalen a ~500 ms:
+        if (contador_ticks_punto >= 5) {
             contador_ticks_punto = 0;
+        // Invertimos el estado del punto UNA SOLA VEZ cada 500 ms
+            DisplayToggleDots(board->display, 1, 1);
+        }
+    } else {
+        contador_ticks_punto = 0;
+    }
+}
+
+/**
+ * @brief Configura el parpadeo de los dígitos SOLO cuando la FSM cambia de modo
+ */
+static void ActualizarModoPantalla(void) {
+    if (modo_actual != modo_anterior) {
+        modo_anterior = modo_actual;
+
+        switch (modo_actual) {
+            case MODO_SIN_AJUSTAR:
+                // Parpadean todos los dígitos
+                DisplayFlashDigits(board->display, 0, 3, FRECUENCIA_PARPADEO);
+                break;
+
+            case MODO_MINUTOS_RELOJ:
+            case MODO_MINUTOS_ALARMA:
+                // Parpadean solo minutos (dígitos 2 y 3)
+                DisplayFlashDigits(board->display, 2, 3, FRECUENCIA_PARPADEO);
+                break;
+
+            case MODO_HORAS_RELOJ:
+            case MODO_HORAS_ALARMA:
+                // Parpadean solo horas (dígitos 0 y 1)
+                DisplayFlashDigits(board->display, 0, 1, FRECUENCIA_PARPADEO);
+                break;
+
+            default:
+                // Apaga el parpadeo de los dígitos en modo normal o sonando
+                DisplayFlashDigits(board->display, 0, 3, 0);
+                break;
         }
     }
 }
@@ -295,10 +307,11 @@ int main(void) {
         ClockTick(reloj);
         ProcesarTeclas();
         ActualizarPantalla();
+        ActualizarModoPantalla();
 
         // Demora de refresco para la multiplexación del display
         for (int index = 0; index < 10; index++) {
-            for (int delay = 0; delay < 1580; delay++) {
+            for (int delay = 0; delay < 1690; delay++) {
                 __asm("NOP");
             }
             DisplayRefresh(board->display);
