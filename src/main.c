@@ -175,6 +175,11 @@ static void ActualizarModoPantalla(void) {
                 DisplayFlashDigits(board->display, 0, 3, FRECUENCIA_PARPADEO);
                 break;
 
+            case MODO_ALARMA_SONANDO:
+                // Parpadean todos los dígitos a 5 Hz
+                DisplayFlashDigits(board->display, 0, 3, 200);
+                break; 
+
             case MODO_MINUTOS_RELOJ:
             case MODO_MINUTOS_ALARMA:
                 // Parpadean solo minutos (dígitos 2 y 3)
