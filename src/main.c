@@ -82,6 +82,19 @@ static void TareaSysTick(void *pvParameters);
 static void TareaTeclado(void *pvParameters);
 static void TareaPantalla(void *pvParameters);
 
+/* === Hook de Desbordamiento de Pila (Stack Overflow) ====================== */
+
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName) {
+    /* Si el programa entra acá, una tarea superó su límite de RAM.
+     * Podés apagar interrupciones o hacer titilar un LED de error de la placa */
+    (void)xTask;
+    (void)pcTaskName;
+
+    for (;;) {
+        // Bucle infinito de seguridad
+    }
+}
+
 /* === Private variable definitions ============================================================ */
 
 static board_t board;
@@ -397,17 +410,22 @@ int main(void) {
     xMutexReloj = xSemaphoreCreateMutex();
 
     if (reloj != NULL && xMutexReloj != NULL) {
-        // 2. Crear las 3 Tareas de FreeRTOS
-        xTaskCreate(TareaSysTick,  "SysTick",  configMINIMAL_STACK_SIZE * 2, NULL, tskIDLE_PRIORITY + 3, NULL);
-        xTaskCreate(TareaTeclado,  "Teclado",  configMINIMAL_STACK_SIZE * 2, NULL, tskIDLE_PRIORITY + 2, NULL);
-        xTaskCreate(TareaPantalla, "Pantalla", configMINIMAL_STACK_SIZE * 2, NULL, tskIDLE_PRIORITY + 1, NULL);
+        BaseType_t res1, res2, res3;
 
-        // 3. Arrancar el Planificador de FreeRTOS
-        vTaskStartScheduler();
+        // 2. Crear las 3 Tareas de FreeRTOS
+        res1 = xTaskCreate(TareaSysTick,  "SysTick",  configMINIMAL_STACK_SIZE * 2, NULL, tskIDLE_PRIORITY + 3, NULL);
+        res2 = xTaskCreate(TareaTeclado,  "Teclado",  configMINIMAL_STACK_SIZE * 2, NULL, tskIDLE_PRIORITY + 2, NULL);
+        res3 = xTaskCreate(TareaPantalla, "Pantalla", configMINIMAL_STACK_SIZE * 2, NULL, tskIDLE_PRIORITY + 1, NULL);
+
+        if (res1 == pdPASS && res2 == pdPASS && res3 == pdPASS) {
+            vTaskStartScheduler(); // Arranca el RTOS
+        }
     }
 
-    // El programa nunca debería llegar aquí
-    for (;;);
+    // Si llegó hasta acá, faltó memoria RAM para el Scheduler o las Tareas
+    while (1) {
+        // Podés hacer titilar un LED de error de la EDU-CIAA
+    }
     return 0;
 }
 /* === End of documentation ==================================================================== */
