@@ -49,7 +49,7 @@ SPDX-License-Identifier: MIT
 #define TICKS_POR_SEGUNDO     1000
 #define TIEMPO_PULSACION_3S   3000   // 3000 ms = 3 segundos
 #define TIMEOUT_INACTIVIDAD   30000  // 30000 ms = 30 segundos
-#define FRECUENCIA_PARPADEO   250    // ms (parpadeo de 2 Hz / 500 ms ciclo)
+#define FRECUENCIA_PARPADEO   500    // ms (parpadeo de 2 Hz)
 
 /* === Private data type declarations ========================================================== */
 
@@ -83,6 +83,7 @@ static uint32_t contador_inactividad = 0;
 static uint32_t tiempo_f1_presionado = 0;
 static uint32_t tiempo_f2_presionado = 0;
 static bool alarma_sonando = false;
+static bool reloj_configurado = false;
 
 /* === Public variable definition  ============================================================= */
 
@@ -143,7 +144,7 @@ static void ActualizarPantalla(void) {
         // En ajuste de alarma: todos los puntos encendidos
         DisplayToggleDots(board->display, 0, 3);
     } else {
-        // Punto dígito 0: Alarma activa/inactiva
+        // Punto dígito 3 ("mas significativo"): Alarma activa/inactiva
         hora_t alarma_dummy;
         if (ClockGetAlarm(reloj, alarma_dummy)) {
             DisplayToggleDots(board->display, 0, 0);
@@ -153,7 +154,7 @@ static void ActualizarPantalla(void) {
         if (modo_actual == MODO_NORMAL) {
             static uint32_t refrescos = 0;
             refrescos++;
-            // Conmuta cada 50 refrescos completos del loop:
+
             if ((refrescos / 500) % 2 == 0) {
                 DisplayToggleDots(board->display, 1, 1);
             }
@@ -200,7 +201,7 @@ static void ActualizarModoPantalla(void) {
 static void ProcesarTeclas(void) {
     bool tecla_presionada = false;
 
-    // Detección de F1 sostenido 3 segundos -> Ajustar Hora[cite: 1, 2]
+    // Detección de F1 sostenido 3 segundos -> Ajustar Hora
     if (DigitalInputGetState(board->f1)) {
         tiempo_f1_presionado++;
         if (tiempo_f1_presionado >= TIEMPO_PULSACION_3S && 
@@ -213,7 +214,7 @@ static void ProcesarTeclas(void) {
         tiempo_f1_presionado = 0;
     }
 
-    // Detección de F2 sostenido 3 segundos -> Ajustar Alarma[cite: 1, 2]
+    // Detección de F2 sostenido 3 segundos -> Ajustar Alarma
     if (DigitalInputGetState(board->f2)) {
         tiempo_f2_presionado++;
         if (tiempo_f2_presionado >= TIEMPO_PULSACION_3S && modo_actual == MODO_NORMAL) {
@@ -225,7 +226,7 @@ static void ProcesarTeclas(void) {
         tiempo_f2_presionado = 0;
     }
 
-    // Tecla F4: Incrementar[cite: 1, 2]
+    // Tecla F4: Incrementar
     if (DigitalInputHasActivated(board->f4)) {
         tecla_presionada = true;
         if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_MINUTOS_ALARMA) {
@@ -235,7 +236,7 @@ static void ProcesarTeclas(void) {
         }
     }
 
-    // Tecla F3: Decrementar[cite: 1, 2]
+    // Tecla F3: Decrementar
     if (DigitalInputHasActivated(board->f3)) {
         tecla_presionada = true;
         if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_MINUTOS_ALARMA) {
@@ -245,13 +246,14 @@ static void ProcesarTeclas(void) {
         }
     }
 
-    // Tecla Aceptar[cite: 1, 2]
+    // Tecla Aceptar
     if (DigitalInputHasActivated(board->accept)) {
         tecla_presionada = true;
         if (modo_actual == MODO_MINUTOS_RELOJ) {
             modo_actual = MODO_HORAS_RELOJ;
         } else if (modo_actual == MODO_HORAS_RELOJ) {
             ClockSetupCurrentTime(reloj, hora_trabajo);
+            reloj_configurado = true; // <-- HORA VÁLIDA
             modo_actual = MODO_NORMAL;
         } else if (modo_actual == MODO_MINUTOS_ALARMA) {
             modo_actual = MODO_HORAS_ALARMA;
@@ -261,34 +263,50 @@ static void ProcesarTeclas(void) {
         } else if (modo_actual == MODO_NORMAL) {
             hora_t alarm_current;
             ClockGetAlarm(reloj, alarm_current);
-            ClockToggleAlarm(reloj, true); // Activa alarma[cite: 1, 2]
+            ClockToggleAlarm(reloj, true); // Activa alarma
         } else if (modo_actual == MODO_ALARMA_SONANDO) {
-            ClockSnoozeAlarm(reloj, 5); // Posponer 5 minutos[cite: 1, 2]
+            ClockSnoozeAlarm(reloj, 5); // Posponer 5 minutos
             modo_actual = MODO_NORMAL;
         }
     }
 
-    // Tecla Cancelar[cite: 1, 2]
+    // Tecla Cancelar
     if (DigitalInputHasActivated(board->cancel)) {
-        tecla_presionada = true;
-        if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_HORAS_RELOJ ||
-            modo_actual == MODO_MINUTOS_ALARMA || modo_actual == MODO_HORAS_ALARMA) {
-            modo_actual = MODO_NORMAL; // Descarta cambios[cite: 1, 2]
-        } else if (modo_actual == MODO_NORMAL) {
-            ClockToggleAlarm(reloj, false); // Desactiva alarma[cite: 1, 2]
-        } else if (modo_actual == MODO_ALARMA_SONANDO) {
-            modo_actual = MODO_NORMAL; // Apaga la alarma[cite: 1, 2]
+    tecla_presionada = true;
+    
+    if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_HORAS_RELOJ) {
+        // Evaluamos el rombo del diagrama: ¿Tenía hora válida previa?
+        if (reloj_configurado) {
+            modo_actual = MODO_NORMAL;
+        } else {
+            modo_actual = MODO_SIN_AJUSTAR; // Volver a hacer parpadear todo
+        }
+        } 
+        else if (modo_actual == MODO_MINUTOS_ALARMA || modo_actual == MODO_HORAS_ALARMA) {
+        modo_actual = MODO_NORMAL;
+        } 
+        else if (modo_actual == MODO_NORMAL) {
+        ClockToggleAlarm(reloj, false);
+        } 
+        else if (modo_actual == MODO_ALARMA_SONANDO) {
+        modo_actual = MODO_NORMAL;
         }
     }
 
-    // Control de Timeout por inactividad (30 segundos)[cite: 1, 2]
+    // Control de Timeout por inactividad (30 segundos)
     if (tecla_presionada) {
         contador_inactividad = 0;
     } else if (modo_actual != MODO_NORMAL && modo_actual != MODO_SIN_AJUSTAR) {
         contador_inactividad++;
         if (contador_inactividad >= TIMEOUT_INACTIVIDAD) {
-            contador_inactividad = 0;
-            modo_actual = MODO_NORMAL; // Cancela por inactividad[cite: 1, 2]
+        contador_inactividad = 0;
+        
+        // Evalúa el rombo al vencer el tiempo
+            if (reloj_configurado) {
+                modo_actual = MODO_NORMAL;
+            } else {
+                modo_actual = MODO_SIN_AJUSTAR;
+            }
         }
     }
 }
