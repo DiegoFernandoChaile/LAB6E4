@@ -74,6 +74,7 @@ static void ProcesarTeclas(void);
 
 static board_t board;
 static clock_t reloj;
+static uint16_t contador_ticks_punto = 0;
 
 static modo_t modo_actual = MODO_SIN_AJUSTAR;
 static hora_t hora_trabajo; // Buffer temporal de edición BCD
@@ -86,52 +87,218 @@ static bool alarma_sonando = false;
 
 /* === Private function definitions ============================================================ */
 
+/**
+ * @brief Callback de disparo de alarma invocado por la librería clock.c
+ */
+static void ManejadorAlarma(clock_t clock) {
+    (void)clock;
+    alarma_sonando = true;
+    modo_actual = MODO_ALARMA_SONANDO;
+}
+
+/**
+ * @brief Incrementa o mecrementa minutos o horas BCD con rollover
+ */
+static void ModificarDigitosBCD(uint8_t * decenas, uint8_t * unidades, int8_t incremento, uint8_t maximo) {
+    int8_t valor = (*decenas) * 10 + (*unidades) + incremento;
+
+    if (valor >= maximo) {
+        valor = 0;
+    } else if (valor < 0) {
+        valor = maximo - 1;
+    }
+
+    *decenas = (uint8_t)(valor / 10);
+    *unidades = (uint8_t)(valor % 10);
+}
+
+/**
+ * @brief Actualiza la visualización de los dígitos y puntos decimales según el modo
+ */
+static void ActualizarPantalla(void) {
+    hora_t hora_mostrar;
+    uint8_t entrada_bcd[4];
+
+    if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_HORAS_RELOJ ||
+        modo_actual == MODO_MINUTOS_ALARMA || modo_actual == MODO_HORAS_ALARMA) {
+        // En modos de ajuste mostramos la hora del buffer de trabajo
+        entrada_bcd[0] = hora_trabajo[0]; // Decenas Hora
+        entrada_bcd[1] = hora_trabajo[1]; // Unidades Hora
+        entrada_bcd[2] = hora_trabajo[2]; // Decenas Minutos
+        entrada_bcd[3] = hora_trabajo[3]; // Unidades Minutos
+    } else if (modo_actual == MODO_SIN_AJUSTAR || modo_actual == MODO_NORMAL || modo_actual == MODO_ALARMA_SONANDO) {
+        // En modo normal leemos la hora real del reloj
+        ClockGetCurrentTime(reloj, hora_mostrar);
+        entrada_bcd[0] = hora_mostrar[0];
+        entrada_bcd[1] = hora_mostrar[1];
+        entrada_bcd[2] = hora_mostrar[2];
+        entrada_bcd[3] = hora_mostrar[3];
+    }
+
+    DisplayWriteBCD(board->display, entrada_bcd, sizeof(entrada_bcd));
+
+    // Control de Parpadeos (Blinking)
+    switch (modo_actual) {
+        case MODO_SIN_AJUSTAR:
+            // Parpadean todos los dígitos
+            DisplayFlashDigits(board->display, 0, 3, FRECUENCIA_PARPADEO);
+            break;
+
+        case MODO_MINUTOS_RELOJ:
+        case MODO_MINUTOS_ALARMA:
+            // Parpadean solo los dígitos de minutos (posiciones 2 y 3)
+            DisplayFlashDigits(board->display, 2, 3, FRECUENCIA_PARPADEO);
+            break;
+
+        case MODO_HORAS_RELOJ:
+        case MODO_HORAS_ALARMA:
+            // Parpadean solo los dígitos de horas (posiciones 0 y 1)
+            DisplayFlashDigits(board->display, 0, 1, FRECUENCIA_PARPADEO);
+            break;
+
+        default:
+            DisplayFlashDigits(board->display, 0, 3, 0); // Desactivar parpadeo de dígitos
+            break;
+    }
+
+    // Control de Puntos Decimales
+    if (modo_actual == MODO_MINUTOS_ALARMA || modo_actual == MODO_HORAS_ALARMA) {
+        // Encendemos todos los puntos para indicar ajuste de alarma[cite: 1, 2]
+        DisplayToggleDots(board->display, 0, 3);
+    } else {
+        // Punto del 1er dígito: Estado de la alarma (activa/inactiva)[cite: 1, 2]
+        hora_t alarma_dummy;
+        if (ClockGetAlarm(reloj, alarma_dummy)) {
+            DisplayToggleDots(board->display, 0, 0);
+        }
+
+        // Punto del 2do dígito: Parpadea a 1 Hz en modo normal[cite: 1, 2]
+        if (modo_actual == MODO_NORMAL) {
+            contador_ticks_punto++;
+            
+            if (contador_ticks_punto >= 500){
+                contador_ticks_punto = 0;
+                DisplayToggleDots(board->display, 1, 1);
+            }
+        } else {
+            contador_ticks_punto = 0;
+        }
+    }
+}
+
+/**
+ * @brief Procesa la entrada de teclas y transiciones de la FSM
+ */
+static void ProcesarTeclas(void) {
+    bool tecla_presionada = false;
+
+    // Detección de F1 sostenido 3 segundos -> Ajustar Hora[cite: 1, 2]
+    if (DigitalInputGetState(board->f1)) {
+        tiempo_f1_presionado++;
+        if (tiempo_f1_presionado >= TIEMPO_PULSACION_3S && 
+           (modo_actual == MODO_NORMAL || modo_actual == MODO_SIN_AJUSTAR)) {
+            ClockGetCurrentTime(reloj, hora_trabajo);
+            modo_actual = MODO_MINUTOS_RELOJ;
+            tiempo_f1_presionado = 0;
+        }
+    } else {
+        tiempo_f1_presionado = 0;
+    }
+
+    // Detección de F2 sostenido 3 segundos -> Ajustar Alarma[cite: 1, 2]
+    if (DigitalInputGetState(board->f2)) {
+        tiempo_f2_presionado++;
+        if (tiempo_f2_presionado >= TIEMPO_PULSACION_3S && modo_actual == MODO_NORMAL) {
+            ClockGetAlarm(reloj, hora_trabajo);
+            modo_actual = MODO_MINUTOS_ALARMA;
+            tiempo_f2_presionado = 0;
+        }
+    } else {
+        tiempo_f2_presionado = 0;
+    }
+
+    // Tecla F4: Incrementar[cite: 1, 2]
+    if (DigitalInputHasActivated(board->f4)) {
+        tecla_presionada = true;
+        if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_MINUTOS_ALARMA) {
+            ModificarDigitosBCD(&hora_trabajo[2], &hora_trabajo[3], 1, 60);
+        } else if (modo_actual == MODO_HORAS_RELOJ || modo_actual == MODO_HORAS_ALARMA) {
+            ModificarDigitosBCD(&hora_trabajo[0], &hora_trabajo[1], 1, 24);
+        }
+    }
+
+    // Tecla F3: Decrementar[cite: 1, 2]
+    if (DigitalInputHasActivated(board->f3)) {
+        tecla_presionada = true;
+        if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_MINUTOS_ALARMA) {
+            ModificarDigitosBCD(&hora_trabajo[2], &hora_trabajo[3], -1, 60);
+        } else if (modo_actual == MODO_HORAS_RELOJ || modo_actual == MODO_HORAS_ALARMA) {
+            ModificarDigitosBCD(&hora_trabajo[0], &hora_trabajo[1], -1, 24);
+        }
+    }
+
+    // Tecla Aceptar[cite: 1, 2]
+    if (DigitalInputHasActivated(board->accept)) {
+        tecla_presionada = true;
+        if (modo_actual == MODO_MINUTOS_RELOJ) {
+            modo_actual = MODO_HORAS_RELOJ;
+        } else if (modo_actual == MODO_HORAS_RELOJ) {
+            ClockSetupCurrentTime(reloj, hora_trabajo);
+            modo_actual = MODO_NORMAL;
+        } else if (modo_actual == MODO_MINUTOS_ALARMA) {
+            modo_actual = MODO_HORAS_ALARMA;
+        } else if (modo_actual == MODO_HORAS_ALARMA) {
+            ClockSetupAlarm(reloj, hora_trabajo);
+            modo_actual = MODO_NORMAL;
+        } else if (modo_actual == MODO_NORMAL) {
+            hora_t alarm_current;
+            ClockGetAlarm(reloj, alarm_current);
+            ClockToggleAlarm(reloj, true); // Activa alarma[cite: 1, 2]
+        } else if (modo_actual == MODO_ALARMA_SONANDO) {
+            ClockSnoozeAlarm(reloj, 5); // Posponer 5 minutos[cite: 1, 2]
+            modo_actual = MODO_NORMAL;
+        }
+    }
+
+    // Tecla Cancelar[cite: 1, 2]
+    if (DigitalInputHasActivated(board->cancel)) {
+        tecla_presionada = true;
+        if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_HORAS_RELOJ ||
+            modo_actual == MODO_MINUTOS_ALARMA || modo_actual == MODO_HORAS_ALARMA) {
+            modo_actual = MODO_NORMAL; // Descarta cambios[cite: 1, 2]
+        } else if (modo_actual == MODO_NORMAL) {
+            ClockToggleAlarm(reloj, false); // Desactiva alarma[cite: 1, 2]
+        } else if (modo_actual == MODO_ALARMA_SONANDO) {
+            modo_actual = MODO_NORMAL; // Apaga la alarma[cite: 1, 2]
+        }
+    }
+
+    // Control de Timeout por inactividad (30 segundos)[cite: 1, 2]
+    if (tecla_presionada) {
+        contador_inactividad = 0;
+    } else if (modo_actual != MODO_NORMAL && modo_actual != MODO_SIN_AJUSTAR) {
+        contador_inactividad++;
+        if (contador_inactividad >= TIMEOUT_INACTIVIDAD) {
+            contador_inactividad = 0;
+            modo_actual = MODO_NORMAL; // Cancela por inactividad[cite: 1, 2]
+        }
+    }
+}
+
 /* === Public function implementation ========================================================== */
 
 int main(void) {
-    uint8_t entrada[4] = {7, 8, 9, 4};
-    uint16_t frecuencia = 0;
-
     board = BoardCreate();
-    DisplayWriteBCD(board->display, entrada, sizeof(entrada));
+    reloj = ClockCreate(TICKS_POR_SEGUNDO, ManejadorAlarma);
+
     while (true) {
-        if (DigitalInputHasChanged(board->accept)){
-            if (frecuencia == 0) {
-                frecuencia = 100;
-            } else if (frecuencia == 100){
-                frecuencia =250;
-            } else {
-                frecuencia = 0;
-            }
-            DisplayFlashDigits(board->display, 0, 3, frecuencia);
-        }
+        ClockTick(reloj);
+        ProcesarTeclas();
+        ActualizarPantalla();
 
-        if (DigitalInputHasActivated(board->cancel)){
-            DisplayToggleDots(board->display, 0, 3);
-        }
-
-        if (DigitalInputHasActivated(board->f1)){
-            entrada[3] = (entrada[3] + 1) % 10;
-            DisplayWriteBCD(board->display, entrada, sizeof(entrada));
-        }
-
-        if (DigitalInputHasActivated(board->f2)){
-            entrada[2] = (entrada[2] + 1) % 10;
-            DisplayWriteBCD(board->display, entrada, sizeof(entrada));
-        }
-
-        if (DigitalInputHasActivated(board->f3)){
-            entrada[1] = (entrada[1] + 1) % 10;
-            DisplayWriteBCD(board->display, entrada, sizeof(entrada));
-        }
-
-        if (DigitalInputHasActivated(board->f4)){
-            entrada[0] = (entrada[0] + 1) % 10;
-            DisplayWriteBCD(board->display, entrada, sizeof(entrada));
-        }
-
-        for (int index = 0; index < 50; index++) {
-            for (int delay = 0; delay < 10000; delay++){
+        // Demora de refresco para la multiplexación del display
+        for (int index = 0; index < 10; index++) {
+            for (int delay = 0; delay < 1580; delay++) {
                 __asm("NOP");
             }
             DisplayRefresh(board->display);
