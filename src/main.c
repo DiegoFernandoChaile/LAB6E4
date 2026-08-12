@@ -38,17 +38,49 @@ SPDX-License-Identifier: MIT
 #include "bsp.h"
 #include "digital.h"
 #include "screen.h"
+#include "clock.h"
+#include "poncho.h"
 #include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
 
 /* === Macros definitions ====================================================================== */
 
+#define TICKS_POR_SEGUNDO     1000
+#define TIEMPO_PULSACION_3S   3000   // 3000 ms = 3 segundos
+#define TIMEOUT_INACTIVIDAD   30000  // 30000 ms = 30 segundos
+#define FRECUENCIA_PARPADEO   250    // ms (parpadeo de 2 Hz / 500 ms ciclo)
+
 /* === Private data type declarations ========================================================== */
 
+typedef enum {
+    MODO_SIN_AJUSTAR,       // Reloj no configurado
+    MODO_NORMAL,            // Modo normal mostrando hora y min
+    MODO_MINUTOS_RELOJ,     // Ajuste de minutos del reloj
+    MODO_HORAS_RELOJ,       // Ajuste de horas del reloj
+    MODO_MINUTOS_ALARMA,    // Ajuste de minutos de alarma
+    MODO_HORAS_ALARMA,      // Ajuste de horas de alarma
+    MODO_ALARMA_SONANDO     // Alarma activada/sonando
+} modo_t;
+
 /* === Private function declarations =========================================================== */
+
+static void ManejadorAlarma(clock_t clock);
+static void ModificarDigitosBCD(uint8_t * decenas, uint8_t * unidades, int8_t incremento, uint8_t maximo);
+static void ActualizarPantalla(void);
+static void ProcesarTeclas(void);
 
 /* === Private variable definitions ============================================================ */
 
 static board_t board;
+static clock_t reloj;
+
+static modo_t modo_actual = MODO_SIN_AJUSTAR;
+static hora_t hora_trabajo; // Buffer temporal de edición BCD
+static uint32_t contador_inactividad = 0;
+static uint32_t tiempo_f1_presionado = 0;
+static uint32_t tiempo_f2_presionado = 0;
+static bool alarma_sonando = false;
 
 /* === Public variable definition  ============================================================= */
 
