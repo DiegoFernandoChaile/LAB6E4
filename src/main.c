@@ -55,7 +55,7 @@ SPDX-License-Identifier: MIT
 #define TICKS_POR_SEGUNDO     1000
 #define TIEMPO_PULSACION_3S   3000   // 3000 ms = 3 segundos
 #define TIMEOUT_INACTIVIDAD   30000  // 30000 ms = 30 segundos
-#define FRECUENCIA_PARPADEO   500    // ms (parpadeo de 2 Hz)
+#define FRECUENCIA_PARPADEO   200    // ms (parpadeo de 2 Hz)
 
 /* === Private data type declarations ========================================================== */
 
