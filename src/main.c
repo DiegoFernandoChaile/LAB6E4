@@ -288,13 +288,14 @@ static void ProcesarTeclas(void) {
         }
         } 
         else if (modo_actual == MODO_MINUTOS_ALARMA || modo_actual == MODO_HORAS_ALARMA) {
-        modo_actual = MODO_NORMAL;
+            modo_actual = MODO_NORMAL;
         } 
         else if (modo_actual == MODO_NORMAL) {
-        ClockToggleAlarm(reloj, false);
+            ClockToggleAlarm(reloj, false);
         } 
         else if (modo_actual == MODO_ALARMA_SONANDO) {
-        modo_actual = MODO_NORMAL;
+            ClockToggleAlarm(reloj, true);
+            modo_actual = MODO_NORMAL;
         }
     }
 
