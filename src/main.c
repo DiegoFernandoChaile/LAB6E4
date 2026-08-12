@@ -39,6 +39,7 @@ SPDX-License-Identifier: MIT
 #include "task.h"
 #include "queue.h"
 #include "timers.h"
+#include "semphr.h"
 
 #include "bsp.h"
 #include "digital.h"
@@ -76,10 +77,16 @@ static void ActualizarPantalla(void);
 static void ActualizarModoPantalla(void);
 static void ProcesarTeclas(void);
 
+//Tareas de FreeRTOS
+static void TareaSysTick(void *pvParameters);
+static void TareaTeclado(void *pvParameters);
+static void TareaPantalla(void *pvParameters);
+
 /* === Private variable definitions ============================================================ */
 
 static board_t board;
 static clock_t reloj;
+static SemaphoreHandle_t xMutexReloj = NULL;
 
 static modo_t modo_actual = MODO_SIN_AJUSTAR;
 static modo_t modo_anterior = (modo_t)-1;
@@ -212,11 +219,16 @@ static void ProcesarTeclas(void) {
     bool tecla_presionada = false;
 
     // Detección de F1 sostenido 3 segundos -> Ajustar Hora
-    if (DigitalInputGetState(board->f1)) {
-        tiempo_f1_presionado++;
+if (DigitalInputGetState(board->f1)) {
+        tiempo_f1_presionado += 10;
         if (tiempo_f1_presionado >= TIEMPO_PULSACION_3S && 
            (modo_actual == MODO_NORMAL || modo_actual == MODO_SIN_AJUSTAR)) {
-            ClockGetCurrentTime(reloj, hora_trabajo);
+            
+            // Solo pedimos Mutex para leer la hora actual
+            if (xSemaphoreTake(xMutexReloj, pdMS_TO_TICKS(5)) == pdTRUE) {
+                ClockGetCurrentTime(reloj, hora_trabajo);
+                xSemaphoreGive(xMutexReloj);
+            }
             modo_actual = MODO_MINUTOS_RELOJ;
             tiempo_f1_presionado = 0;
         }
@@ -226,9 +238,13 @@ static void ProcesarTeclas(void) {
 
     // Detección de F2 sostenido 3 segundos -> Ajustar Alarma
     if (DigitalInputGetState(board->f2)) {
-        tiempo_f2_presionado++;
+        tiempo_f2_presionado += 10;
         if (tiempo_f2_presionado >= TIEMPO_PULSACION_3S && modo_actual == MODO_NORMAL) {
-            ClockGetAlarm(reloj, hora_trabajo);
+            
+            if (xSemaphoreTake(xMutexReloj, pdMS_TO_TICKS(5)) == pdTRUE) {
+                ClockGetAlarm(reloj, hora_trabajo);
+                xSemaphoreGive(xMutexReloj);
+            }
             modo_actual = MODO_MINUTOS_ALARMA;
             tiempo_f2_presionado = 0;
         }
@@ -262,44 +278,54 @@ static void ProcesarTeclas(void) {
         if (modo_actual == MODO_MINUTOS_RELOJ) {
             modo_actual = MODO_HORAS_RELOJ;
         } else if (modo_actual == MODO_HORAS_RELOJ) {
-            ClockSetupCurrentTime(reloj, hora_trabajo);
-            reloj_configurado = true; // <-- HORA VÁLIDA
+            if (xSemaphoreTake(xMutexReloj, pdMS_TO_TICKS(5)) == pdTRUE) {
+                ClockSetupCurrentTime(reloj, hora_trabajo);
+                xSemaphoreGive(xMutexReloj);
+            }
+            reloj_configurado = true;
             modo_actual = MODO_NORMAL;
         } else if (modo_actual == MODO_MINUTOS_ALARMA) {
             modo_actual = MODO_HORAS_ALARMA;
         } else if (modo_actual == MODO_HORAS_ALARMA) {
-            ClockSetupAlarm(reloj, hora_trabajo);
+            if (xSemaphoreTake(xMutexReloj, pdMS_TO_TICKS(5)) == pdTRUE) {
+                ClockSetupAlarm(reloj, hora_trabajo);
+                xSemaphoreGive(xMutexReloj);
+            }
             modo_actual = MODO_NORMAL;
         } else if (modo_actual == MODO_NORMAL) {
-            hora_t alarm_current;
-            ClockGetAlarm(reloj, alarm_current);
-            ClockToggleAlarm(reloj, true); // Activa alarma
+            if (xSemaphoreTake(xMutexReloj, pdMS_TO_TICKS(5)) == pdTRUE) {
+                ClockToggleAlarm(reloj, true);
+                xSemaphoreGive(xMutexReloj);
+            }
         } else if (modo_actual == MODO_ALARMA_SONANDO) {
-            ClockSnoozeAlarm(reloj, 5); // Posponer 5 minutos
+            if (xSemaphoreTake(xMutexReloj, pdMS_TO_TICKS(5)) == pdTRUE) {
+                ClockSnoozeAlarm(reloj, 5);
+                xSemaphoreGive(xMutexReloj);
+            }
             modo_actual = MODO_NORMAL;
         }
     }
 
     // Tecla Cancelar
     if (DigitalInputHasActivated(board->cancel)) {
-    tecla_presionada = true;
-    
-    if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_HORAS_RELOJ) {
-        // Evaluamos el rombo del diagrama: ¿Tenía hora válida previa?
-        if (reloj_configurado) {
-            modo_actual = MODO_NORMAL;
-        } else {
-            modo_actual = MODO_SIN_AJUSTAR; // Volver a hacer parpadear todo
-        }
+        tecla_presionada = true;
+        if (modo_actual == MODO_MINUTOS_RELOJ || modo_actual == MODO_HORAS_RELOJ) {
+            modo_actual = reloj_configurado ? MODO_NORMAL : MODO_SIN_AJUSTAR;
         } 
         else if (modo_actual == MODO_MINUTOS_ALARMA || modo_actual == MODO_HORAS_ALARMA) {
             modo_actual = MODO_NORMAL;
         } 
         else if (modo_actual == MODO_NORMAL) {
-            ClockToggleAlarm(reloj, false);
+            if (xSemaphoreTake(xMutexReloj, pdMS_TO_TICKS(5)) == pdTRUE) {
+                ClockToggleAlarm(reloj, false);
+                xSemaphoreGive(xMutexReloj);
+            }
         } 
         else if (modo_actual == MODO_ALARMA_SONANDO) {
-            ClockToggleAlarm(reloj, true);
+            if (xSemaphoreTake(xMutexReloj, pdMS_TO_TICKS(5)) == pdTRUE) {
+                ClockToggleAlarm(reloj, true);
+                xSemaphoreGive(xMutexReloj);
+            }
             modo_actual = MODO_NORMAL;
         }
     }
@@ -308,17 +334,58 @@ static void ProcesarTeclas(void) {
     if (tecla_presionada) {
         contador_inactividad = 0;
     } else if (modo_actual != MODO_NORMAL && modo_actual != MODO_SIN_AJUSTAR) {
-        contador_inactividad++;
+        contador_inactividad += 10;
         if (contador_inactividad >= TIMEOUT_INACTIVIDAD) {
-        contador_inactividad = 0;
-        
-        // Evalúa el rombo al vencer el tiempo
-            if (reloj_configurado) {
-                modo_actual = MODO_NORMAL;
-            } else {
-                modo_actual = MODO_SIN_AJUSTAR;
-            }
+            contador_inactividad = 0;
+            modo_actual = reloj_configurado ? MODO_NORMAL : MODO_SIN_AJUSTAR;
         }
+    }
+}
+
+/* === Tareas FreeRTOS ========================================================================= */
+
+// Tarea 1: Avanza 1 milisegundo en el reloj (Alta Prioridad)
+static void TareaSysTick(void *pvParameters) {
+    TickType_t xLastWakeTime = xTaskGetTickCount();
+    const TickType_t xPeriodo = pdMS_TO_TICKS(1000 / TICKS_POR_SEGUNDO); // 1 ms
+
+    for (;;) {
+        vTaskDelayUntil(&xLastWakeTime, xPeriodo);
+        if (xSemaphoreTake(xMutexReloj, pdMS_TO_TICKS(5)) == pdTRUE) {
+            ClockTick(reloj);
+            xSemaphoreGive(xMutexReloj);
+        }
+    }
+}
+
+// Tarea 2: Muestreo de botones y Maquina de Estados (Prioridad Media)
+static void TareaTeclado(void *pvParameters) {
+    TickType_t xLastWakeTime = xTaskGetTickCount();
+    const TickType_t xPeriodo = pdMS_TO_TICKS(10);
+
+    for (;;) {
+        vTaskDelayUntil(&xLastWakeTime, xPeriodo);
+        ProcesarTeclas(); // Ya no encierra todo en un Mutex gigante
+    }
+}
+
+// Tarea 3: Multiplexación del Display (Prioridad Normal)
+static void TareaPantalla(void *pvParameters) {
+    TickType_t xLastWakeTime = xTaskGetTickCount();
+    const TickType_t xPeriodo = pdMS_TO_TICKS(1); // 1 ms para evitar parpadeos visuales
+
+    for (;;) {
+        vTaskDelayUntil(&xLastWakeTime, xPeriodo);
+
+        // Toma el mutex SOLO para actualizar la estructura de datos a mostrar
+        if (xSemaphoreTake(xMutexReloj, pdMS_TO_TICKS(2)) == pdTRUE) {
+            ActualizarPantalla();
+            ActualizarModoPantalla();
+            xSemaphoreGive(xMutexReloj);
+        }
+
+        // El refresco físico del multiplexado se hace fuera del Mutex
+        DisplayRefresh(board->display);
     }
 }
 
@@ -327,21 +394,20 @@ static void ProcesarTeclas(void) {
 int main(void) {
     board = BoardCreate();
     reloj = ClockCreate(TICKS_POR_SEGUNDO, ManejadorAlarma);
+    xMutexReloj = xSemaphoreCreateMutex();
 
-    while (true) {
-        ClockTick(reloj);
-        ProcesarTeclas();
-        ActualizarPantalla();
-        ActualizarModoPantalla();
+    if (reloj != NULL && xMutexReloj != NULL) {
+        // 2. Crear las 3 Tareas de FreeRTOS
+        xTaskCreate(TareaSysTick,  "SysTick",  configMINIMAL_STACK_SIZE * 2, NULL, tskIDLE_PRIORITY + 3, NULL);
+        xTaskCreate(TareaTeclado,  "Teclado",  configMINIMAL_STACK_SIZE * 2, NULL, tskIDLE_PRIORITY + 2, NULL);
+        xTaskCreate(TareaPantalla, "Pantalla", configMINIMAL_STACK_SIZE * 2, NULL, tskIDLE_PRIORITY + 1, NULL);
 
-        // Demora de refresco para la multiplexación del display
-        for (int index = 0; index < 10; index++) {
-            for (int delay = 0; delay < 1645; delay++) {
-                __asm("NOP");
-            }
-            DisplayRefresh(board->display);
-        }
+        // 3. Arrancar el Planificador de FreeRTOS
+        vTaskStartScheduler();
     }
-}
 
+    // El programa nunca debería llegar aquí
+    for (;;);
+    return 0;
+}
 /* === End of documentation ==================================================================== */
