@@ -307,7 +307,7 @@ int main(void) {
 
         // Demora de refresco para la multiplexación del display
         for (int index = 0; index < 10; index++) {
-            for (int delay = 0; delay < 1690; delay++) {
+            for (int delay = 0; delay < 1645; delay++) {
                 __asm("NOP");
             }
             DisplayRefresh(board->display);
