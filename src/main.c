@@ -75,7 +75,6 @@ static void ProcesarTeclas(void);
 
 static board_t board;
 static clock_t reloj;
-static uint16_t contador_ticks_punto = 0;
 
 static modo_t modo_actual = MODO_SIN_AJUSTAR;
 static modo_t modo_anterior = (modo_t)-1;
@@ -136,32 +135,29 @@ static void ActualizarPantalla(void) {
         entrada_bcd[3] = hora_mostrar[3];
     }
 
+    // 2. Escribir BCD base
     DisplayWriteBCD(board->display, entrada_bcd, sizeof(entrada_bcd));
 
-    // 2. Control de Puntos Decimales
+    // 3. Control de Puntos Decimales
     if (modo_actual == MODO_MINUTOS_ALARMA || modo_actual == MODO_HORAS_ALARMA) {
-        // Todos los puntos encendidos en ajuste de alarma
+        // En ajuste de alarma: todos los puntos encendidos
         DisplayToggleDots(board->display, 0, 3);
     } else {
-        // Punto del 1er dígito: Estado de la alarma (activa/inactiva)
+        // Punto dígito 0: Alarma activa/inactiva
         hora_t alarma_dummy;
         if (ClockGetAlarm(reloj, alarma_dummy)) {
             DisplayToggleDots(board->display, 0, 0);
         }
-    }
 
-    // Punto del 2do dígito: Parpadea a 1 Hz en MODO_NORMAL
-    if (modo_actual == MODO_NORMAL) {
-        contador_ticks_punto++;
-
-        // Supongamos que 5 vueltas del multiplexado equivalen a ~500 ms:
-        if (contador_ticks_punto >= 5) {
-            contador_ticks_punto = 0;
-        // Invertimos el estado del punto UNA SOLA VEZ cada 500 ms
-            DisplayToggleDots(board->display, 1, 1);
+        // Punto dígito 1: Parpadeo 1 Hz en MODO_NORMAL
+        if (modo_actual == MODO_NORMAL) {
+            static uint32_t refrescos = 0;
+            refrescos++;
+            // Conmuta cada 50 refrescos completos del loop:
+            if ((refrescos / 500) % 2 == 0) {
+                DisplayToggleDots(board->display, 1, 1);
+            }
         }
-    } else {
-        contador_ticks_punto = 0;
     }
 }
 
